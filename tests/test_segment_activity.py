@@ -18,14 +18,35 @@ class ClassifyTest(unittest.TestCase):
     def test_brave_localhost_without_madison_project_stays_filoz(self):
         self.assertEqual(classify("Brave Browser", "localhost", "(Unassigned)"), "F")
 
-    def test_madison_project_elsewhere_in_brave_is_not_trusted(self):
-        self.assertEqual(classify("Brave Browser", "docs.google.com", MADISON), "F")
+    def test_brave_github_filed_under_madison_is_madison(self):
+        self.assertEqual(classify("Brave Browser", "github.com", MADISON + " ▸ Coaching"), "M")
+
+    def test_brave_filed_under_life_admin_is_personal(self):
+        self.assertEqual(classify("Brave Browser", "docs.google.com", "Life Admin"), "P")
+
+    def test_trello_filed_under_life_admin_is_personal(self):
+        self.assertEqual(classify("Trello", "Personal Todo", "Life Admin"), "P")
+
+    def test_trello_filed_under_filoz_is_filoz(self):
+        self.assertEqual(classify("Trello", "FilOz Board", "FilOz ▸ Admin"), "F")
+
+    def test_unassigned_orca_is_filoz(self):
+        self.assertEqual(classify("Orca", "(no title)", "(Unassigned)"), "F")
+        self.assertEqual(classify("Orca", "(no title)", ""), "F")
+
+    def test_filoz_project_never_moves_a_row_into_filoz(self):
+        self.assertEqual(classify("Safari", "example.com", "FilOz ▸ 1 on 1"), "P")
+
+    def test_neutral_app_stays_neutral_under_personal_project(self):
+        self.assertEqual(classify("Obsidian", "Journal.md", "Self Care ▸ Journaling"), "N")
 
     def test_whatsapp_defaults_to_madison(self):
         self.assertEqual(classify("WhatsApp", "(no title)"), "M")
+        self.assertEqual(classify("WhatsApp", "(no title)", "Life Admin ▸ Communicating"), "M")
 
     def test_whatsapp_personal_override(self):
         self.assertEqual(classify("WhatsApp", "(no title)", whatsapp_personal=True), "P")
+        self.assertEqual(classify("WhatsApp", "(no title)", "Life Admin ▸ Communicating", whatsapp_personal=True), "P")
 
 
 class SampleTest(unittest.TestCase):

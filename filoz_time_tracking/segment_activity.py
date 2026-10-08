@@ -11,14 +11,18 @@ context, and merges the rows into candidate entries:
   total is reported so the proposal can note (and flag) them.
 
 The output is a starting point for a day proposal, not the proposal itself.
-Classification is mostly by app, so some activity is mislabeled (Messages
-contacts, Orca, WhatsApp on a day it wasn't Madison). Two exceptions use more
-than the app: a Brave ``localhost`` row that Timing filed under Madison is
-Madison (Plannotator reviewing a Madison repo; Timing sees the page title, the
-slice only shows the domain), and all WhatsApp is Madison unless
-``--whatsapp-personal``. The accuracy gates that catch the rest are in
-docs/adr/0004 and the timing-daily-draft skill; subprojects, titles, and
-meetings are also left to that process.
+Classification starts from the app. Timing's own project (from its
+auto-categorization rules) can then move a row out of FilOz: a row Timing
+filed under Madison is Madison, and one filed under any other non-FilOz
+project (``Life Admin``, ``Self Care``, ...) is personal. It never moves a row
+into FilOz, since Timing has misfiled personal work there, and it leaves
+neutral apps neutral, so journaling glances still bridge a FilOz entry. Fix a
+mislabel with a Timing rule rather than a special case here. All WhatsApp is
+Madison unless ``--whatsapp-personal``, whatever Timing says. Some activity is
+still mislabeled (Messages contacts, Orca, WhatsApp on a day it wasn't
+Madison); the accuracy gates that catch the rest are in docs/adr/0004 and the
+timing-daily-draft skill. Subprojects, titles, and meetings are also left to
+that process.
 
 With ``--detail``, each candidate is followed by what was in it: the top
 app / context (domain, file path, or window title) / Timing-project lines by
@@ -65,16 +69,23 @@ class Block:
 
 def classify(app: str, context: str, project: str = "", whatsapp_personal: bool = False) -> str:
     """Return F, M, P, or N (neutral) for one activity row."""
+    if app == "WhatsApp":
+        # Rows carry no chat name; in practice WhatsApp is the Madison coach groups.
+        # Timing files it under Life Admin, so this runs before the project check.
+        return "P" if whatsapp_personal else "M"
+    cls = app_class(app, context)
+    # Timing's project may move a row out of FilOz (to M or P), never into it.
+    if cls == "N" or project in ("", "(Unassigned)") or project.startswith("FilOz"):
+        return cls
+    return "M" if project.startswith(MADISON_PROJECT) else "P"
+
+
+def app_class(app: str, context: str) -> str:
+    """Classify by app (and Cursor workspace) alone."""
     if app == "Cursor":
         if "Madison" in context:
             return "M"
         return "F" if "filoz" in context.lower() else "N"
-    if app == "WhatsApp":
-        # Rows carry no chat name; in practice WhatsApp is the Madison coach groups.
-        return "P" if whatsapp_personal else "M"
-    if app == "Brave Browser" and context.startswith("localhost") and project.startswith(MADISON_PROJECT):
-        # Plannotator on a Madison repo, opened in the FilOz Brave profile.
-        return "M"
     if app in NEUTRAL_APPS:
         return "N"
     if app in FILOZ_APPS:
