@@ -4,7 +4,7 @@ description: >
   Draft a day's Timing time entries from auto-tracked activity, as a day proposal the user reviews before anything is
   written. Use whenever the user says "draft yesterday", "do my timing entries", "time entries for <date>", "apply the
   proposal", "reconcile", or asks to backfill time entries for a range of days. Also covers applying an approved day
-  proposal to Timing and reconciling what the user changed afterward.
+  proposal to Timing, reconciling what the user changed afterward, and the scheduled auto-apply run.
 ---
 
 # Timing daily draft
@@ -19,13 +19,13 @@ Turn one day of auto-tracked activity into a **day proposal**, get it reviewed, 
 
 ## The daily loop
 
-One day at a time. Never write to Timing without an explicit "apply" from the user for that day.
+One day at a time. Never write to Timing without an explicit "apply" from the user for that day, except in [auto-apply mode](#auto-apply-mode), where the user has given a standing go-ahead.
 
 Keep the user informed: before each step below, print a one-line progress note (for example "Gathering Sep 14: 3 calendar events, running the segmenter" or "Content-checking 7 FilOz candidates"). A long silent stretch of thinking looks like a hang.
 
 ### 1. Reconcile the last applied day (if any)
 
-Find the most recent proposal marked `Status: applied` in `local/proposals/`. Compare it with `time_entries_list` for that day, and only look at entries with `via=mac-mcp` or notes containing `[claude-draft]`, plus any entries the user added in the gaps. For every difference (deleted, moved, retitled, re-projected, added), show it to the user and ask: mistake, or lesson? Write each lesson into the playbook, both as a convention or signal update and as a row in the lessons log. Mark the proposal `Status: reconciled`.
+Find the most recent proposal marked `Status: applied` in `local/proposals/`. Compare it with `time_entries_list` for that day, and only look at entries with `via=mac-mcp` or notes containing `[claude-draft]`, plus any entries the user added in the gaps. For every difference (deleted, moved, retitled, re-projected, added), show it to the user and ask: mistake, or lesson? Ask too whether a Timing rule should change so it doesn't recur. Write each lesson into the playbook, both as a convention or signal update and as a row in the lessons log. Mark the proposal `Status: reconciled` only when the user has said the day looks good and Timing matches the proposal, or every difference has been talked through. A "looks good" is not enough on its own: check Timing first, and if the user changed anything, reconcile those changes before closing the day.
 
 ### 2. Gather the day
 
@@ -81,7 +81,7 @@ Entries drive a real invoice. ADR 0004 explains why each gate exists. Do not pre
 
 **Before applying:**
 
-- [ ] **Explicit go-ahead** from the user for that specific day.
+- [ ] **Explicit go-ahead** from the user for that specific day, or the standing go-ahead of auto-apply mode.
 - [ ] **Exact values.** Create entries with the proposal's start, end, project, title, billing status, and notes; notes end with `[claude-draft]`; never `overwriteOverlapping`.
 - [ ] **Record and verify.** Write each created ID into the proposal, then `time_entries_list` the day and confirm the FilOz total matches the proposal.
 
@@ -123,3 +123,33 @@ One or two lines of evidence. Absorbed glances total.
 ## After a batch of days
 
 When a backfill finishes, or every few days in the daily cadence, re-read the lessons log and fold repeated lessons into the playbook's conventions so the next proposals start smarter.
+
+## Auto-apply mode
+
+The scheduled weekday run uses this mode (ADR 0003 explains when it applies). No one is present, and the user has given a standing go-ahead: draft each day and apply it without waiting. The user reviews afterwards, through the Plannotator Inbox and by editing Timing directly. Every accuracy gate above still applies. What changes is when the user sees the work, so record everything you do where the user can audit it.
+
+**What the run may do:**
+
+- Timing: create entries for the days it drafts. Update or delete an entry only when its notes contain `[claude-draft]` and the user's Inbox feedback asks for that change. Never touch other entries, never pass `overwriteOverlapping`.
+- Timing rules: propose them in the Run notes with a dry-run figure. Don't apply them.
+- Playbook: edit freely, but list every change in the day's Run notes (f), quoting the old and new line, so the user can catch anything they don't like. Mark new lines `Source: auto, YYYY-MM-DD`.
+- Repo: no commits, pushes, or edits to committed files. Propose code changes in the Run notes.
+
+**Steps:**
+
+0. **Read feedback.** Read the Inbox thread `timing-daily` (`read_thread`). For each reply, annotation, or question answer the user has left, act on it as you would in a live review: fix the proposal and its `[claude-draft]` entries, update the playbook, then `resolve_message`. If a reply is unclear, reply in the thread with your question instead of guessing. When the user says a day looks good, check Timing against that day's proposal before marking it reconciled (step 1).
+1. **Reconcile.** For every `Status: applied` proposal, compare Timing with it. Write each difference under a `## Reconciliation` section at the top of that proposal, with your best reading of why the user changed it, and ask about each one in the Inbox (mistake or lesson, and whether a rule should change). Leave the status as applied. Set `Status: reconciled` only once the user has said the day looks good and every difference has been answered. Entries the user added in non-FilOz projects are their own logging: note them, no question needed.
+2. **Pick the days:** every day after the newest proposal, through yesterday, oldest first, at most 7.
+3. **Each day, in order:**
+   1. Draft it through every pre-proposal gate. Write the proposal with the `## Run notes` section directly under the Status line: (a) tool, connector, or sign-in failures and what you did instead; (b) gates not satisfied and check_proposal deviations; (c) reconciliation differences, with dates; (d) days skipped or missing; (e) judgement calls not visible on one entry; (f) playbook changes made, old and new; (g) proposed Timing rule or code fixes. Write "None." for an empty item. Questions stay in the proposal as `:::question` blocks with your default marked `Recommended:`; apply the default.
+   2. Apply only when check_proposal exits 0, the FilOz work calendar was readable, and a `time_entries_list` right before creating shows nothing the entries would overlap. Otherwise leave `Status: draft`, say which check failed at the top of the Run notes, and go on to the next day.
+   3. Apply as in step 5, with one change: end the notes of every 🔴 Low entry, and of every entry a defaulted question shaped, with `[check] [claude-draft]`, so the user can filter on `[check]` in Timing. Set `Status: applied (auto)` and verify the FilOz total. If a create fails or the total doesn't match, stop creating for that day and say so at the top of its Run notes.
+4. **Report.** Send one Inbox message to thread `timing-daily` (`send_message`, non-blocking). Attach every proposal drafted or applied this run, so the user can annotate them. In the message, include:
+   - each day's status and FilOz total;
+   - the `[check]` entries to look at first;
+   - the reconciliation questions, and the questions where a default was applied, as `:::question` blocks;
+   - playbook changes made;
+   - proposed rule or code fixes.
+
+   Print the same summary at the end of the run, then stop. Don't open a blocking review and don't wait for replies.
+

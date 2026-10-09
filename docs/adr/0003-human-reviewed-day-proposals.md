@@ -1,3 +1,9 @@
 # Time entries are drafted one day at a time and applied only after review
 
 The drafter never writes time entries straight from activity. It writes a day proposal, the user annotates and approves it, and only then is it applied to Timing. The user then reviews and edits in Timing, and the next daily run starts with reconciliation, feeding any lessons into the playbook. Time entries drive a real invoice, so a human stays in the loop until reconciliation shows the drafts are reliably right; scheduled, unattended runs can be revisited then.
+
+## Revisited (2026-10): scheduled runs apply, review moves after the fact
+
+After a few weeks of reviewed days, reconciliation showed the drafts were mostly right and the corrections were small. Waiting for review each morning had become the bottleneck: days piled up as drafts whenever the review slipped. So the scheduled weekday run now drafts each missing day and applies it under a standing go-ahead (the skill's auto-apply mode), and the human review moves after the fact.
+
+The human stays in the loop in three ways. First, each run posts its proposals to the Plannotator Inbox, where the user annotates them whenever convenient and the next run acts on the feedback. Second, uncertain entries are tagged `[check]` in their notes, so they are easy to find in Timing before invoicing. Third, a day is closed (reconciled) only after the user says it looks good and Timing still matches the proposal, or every difference has been talked through. The billing-integrity rules (ADR 0001) and every accuracy gate (ADR 0004) are unchanged, and a day that fails a pre-apply check stays a draft. Rule changes and code changes stay proposals, because their effect is wider than one day and harder to spot afterwards. Interactive sessions still ask before applying.
