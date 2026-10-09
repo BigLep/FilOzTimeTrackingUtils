@@ -5,3 +5,7 @@ FilOz is only billed for time actually spent on FilOz work. When drafting time e
 ## Consequences
 
 Days produce many short time entries rather than a few long ones. This is expected, and the invoice pipeline handles it fine since it sums entries.
+
+## Amendment (2026-10): meetings attended on the phone
+
+One exception to "off-computer time is never billed": a meeting attended on the phone is billed for the span the phone's Screen Time shows a meeting app (Zoom, Google Meet, a Slack huddle) in the foreground. A calendar meeting with no Mac activity looked missed until the phone data showed it was attended. Meetings have a clear start and end and an app behind them, which is enough evidence. Other phone work, such as Slack or Gmail, is still not billed: the phone data names the app but not the channel or thread, so FilOz use can't be told apart from personal use reliably.
