@@ -18,9 +18,12 @@ project (``Life Admin``, ``Self Care``, ...) is personal. It never moves a row
 into FilOz, since Timing has misfiled personal work there, and it leaves
 neutral apps neutral, so journaling glances still bridge a FilOz entry. Fix a
 mislabel with a Timing rule rather than a special case here. All WhatsApp is
-Madison unless ``--whatsapp-personal``, whatever Timing says. Some activity is
-still mislabeled (Messages contacts, Orca, WhatsApp on a day it wasn't
-Madison); the accuracy gates that catch the rest are in docs/adr/0004 and the
+Madison unless ``--whatsapp-personal``, whatever Timing says. Orca rows are
+classified by the repo in their title, looked up under ``ORCA_REPO_ROOTS``;
+take the slice with ``includePaths: true``, since without it Orca rows have no
+title and count as FilOz. Some activity is still mislabeled (Messages contacts,
+untitled Orca, WhatsApp on a day it wasn't Madison); the accuracy gates that
+catch the rest are in docs/adr/0004 and the
 timing-daily-draft skill. Subprojects, titles, and meetings are also left to
 that process.
 
@@ -39,12 +42,36 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from enum import StrEnum
+
+
+class Cls(StrEnum):
+    """The class of an activity row or candidate entry, printed as its one-letter value."""
+
+    FILOZ = "F"
+    MADISON = "M"
+    PERSONAL = "P"
+    NEUTRAL = "N"  # says nothing about the thread of work; inherits the previous row's class
+
 
 FILOZ_APPS = {"Brave Browser", "Slack", "Orca", "Zoom", "Granola", "Google Meet", "Trello", "Timing", "MeetingBar", "Warp"}
+# Orca rows titled "repo ▸ branch" (in a slice taken with includePaths: true) are
+# classified by where the repo lives on disk; the first root holding it wins.
+# Untitled Orca rows, and repos found under none of these, stay FilOz.
+ORCA_REPO_ROOTS = [
+    ("~/Documents/Code/FilOzProjects", Cls.FILOZ),
+    ("~/Documents/MadisonUltimate", Cls.MADISON),
+    ("~/Documents/Code/PersonalProjects", Cls.PERSONAL),
+    ("~/Claude/Projects", Cls.PERSONAL),
+]
+# Repos whose location says nothing about the work: this repo is both unbilled
+# tooling and billed time accounting, so it stays a FilOz candidate for the content check.
+ORCA_REPO_OVERRIDES = {"FilOzTimeTrackingUtils": Cls.FILOZ, "MadisonUltimate": Cls.MADISON}
 MADISON_APPS = {"Dia"}
 PERSONAL_APPS = {"Safari", "Messages", "Mail", "Books", "Netflix", "Phone", "KaraFun", "Drawful 2", "Preview", "FaceTime"}
 MADISON_PROJECT = "Volunteering ▸ Madison Ultimate"
@@ -60,44 +87,62 @@ _ROW_RE = re.compile(r"(\d\d:\d\d:\d\d)-(\d\d:\d\d:\d\d) \| [^|]+\| ([^|]+)\| ([
 
 @dataclass
 class Block:
-    cls: str
+    cls: Cls
     start: datetime
     end: datetime
     active: float  # seconds of activity, excluding gaps
-    absorbed: dict[str, float] = field(default_factory=dict)
+    absorbed: dict[Cls, float] = field(default_factory=dict)
 
 
-def classify(app: str, context: str, project: str = "", whatsapp_personal: bool = False) -> str:
-    """Return F, M, P, or N (neutral) for one activity row."""
+def classify(app: str, context: str, project: str = "", whatsapp_personal: bool = False) -> Cls:
+    """Return the class of one activity row."""
     if app == "WhatsApp":
         # Rows carry no chat name; in practice WhatsApp is the Madison coach groups.
         # Timing files it under Life Admin, so this runs before the project check.
-        return "P" if whatsapp_personal else "M"
+        return Cls.PERSONAL if whatsapp_personal else Cls.MADISON
     cls = app_class(app, context)
     # Timing's project may move a row out of FilOz (to M or P), never into it.
-    if cls == "N" or project in ("", "(Unassigned)") or project.startswith("FilOz"):
+    if cls == Cls.NEUTRAL or project in ("", "(Unassigned)") or project.startswith("FilOz"):
         return cls
-    return "M" if project.startswith(MADISON_PROJECT) else "P"
+    return Cls.MADISON if project.startswith(MADISON_PROJECT) else Cls.PERSONAL
 
 
-def app_class(app: str, context: str) -> str:
-    """Classify by app (and Cursor workspace) alone."""
+def orca_repo_class(title: str, roots=None) -> Cls:
+    """Classify an Orca row by the repo in its "repo ▸ branch ▸ tab" title."""
+    repo = title.split("▸")[0].strip()
+    if not repo or repo == "(no title)":
+        return Cls.FILOZ
+    if repo in ORCA_REPO_OVERRIDES:
+        return ORCA_REPO_OVERRIDES[repo]
+    for root, cls in ORCA_REPO_ROOTS if roots is None else roots:
+        if os.path.isdir(os.path.join(os.path.expanduser(root), repo)):
+            return cls
+    return Cls.FILOZ
+
+
+def app_class(app: str, context: str) -> Cls:
+    """Classify by app (Cursor workspace, Orca repo, 1Password vault) alone."""
     if app == "Cursor":
         if "Madison" in context:
-            return "M"
-        return "F" if "filoz" in context.lower() else "N"
+            return Cls.MADISON
+        return Cls.FILOZ if "filoz" in context.lower() else Cls.NEUTRAL
+    if app == "Orca":
+        return orca_repo_class(context)
+    if app == "1Password":
+        # The "FilOz Inc" vaults are FilOz sign-ins; other 1Password use says nothing.
+        return Cls.FILOZ if context.startswith("FilOz Inc") else Cls.NEUTRAL
     if app in NEUTRAL_APPS:
-        return "N"
+        return Cls.NEUTRAL
     if app in FILOZ_APPS:
-        return "F"
+        return Cls.FILOZ
     if app in MADISON_APPS:
-        return "M"
+        return Cls.MADISON
     if app in PERSONAL_APPS:
-        return "P"
-    return "N"
+        return Cls.PERSONAL
+    return Cls.NEUTRAL
 
 
-def load_rows(path: str, whatsapp_personal: bool = False) -> list[tuple[datetime, datetime, str, str, str, str]]:
+def load_rows(path: str, whatsapp_personal: bool = False) -> list[tuple[datetime, datetime, str, str, Cls, str]]:
     with open(path) as f:
         text = f.read()
     if text.lstrip().startswith("["):
@@ -126,8 +171,8 @@ def to_blocks(rows, gap_max: float) -> list[Block]:
     blocks: list[Block] = []
     last_cls = None
     for start, end, _app, _context, cls, _project in sorted(rows):
-        if cls == "N":
-            cls = last_cls or "N"
+        if cls == Cls.NEUTRAL:
+            cls = last_cls or Cls.NEUTRAL
         else:
             last_cls = cls
         seconds = (end - start).total_seconds()
@@ -211,7 +256,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         absorbed = ", ".join(f"{cls}:{seconds / 60:.1f}m" for cls, seconds in e.absorbed.items())
         pct = sum(e.absorbed.values()) / 60 / span * 100 if span else 0
-        flag = " FLAG>10%" if e.cls == "F" and pct > 10 else ""
+        flag = " FLAG>10%" if e.cls == Cls.FILOZ and pct > 10 else ""
         print(f"{e.cls} {e.start:%H:%M:%S}-{e.end:%H:%M:%S} span={span:5.1f}m active={e.active / 60:5.1f}m"
               + (f" absorbed[{absorbed}]" if absorbed else "") + flag + (" SHORT" if span < 5 else ""))
         if args.detail:

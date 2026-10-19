@@ -1,8 +1,12 @@
 """Tests for segment_activity classification and merging (stdlib unittest)."""
+import os
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from filoz_time_tracking.segment_activity import classify, load_rows, merge, to_blocks
+from filoz_time_tracking import segment_activity
+from filoz_time_tracking.segment_activity import Cls, classify, load_rows, merge, to_blocks
 
 SAMPLE = Path(__file__).resolve().parent.parent / "docs" / "samples" / "activity-slice-sample.txt"
 MADISON = "Volunteering ▸ Madison Ultimate"
@@ -43,6 +47,26 @@ class ClassifyTest(unittest.TestCase):
     def test_whatsapp_defaults_to_madison(self):
         self.assertEqual(classify("WhatsApp", "(no title)"), "M")
         self.assertEqual(classify("WhatsApp", "(no title)", "Life Admin ▸ Communicating"), "M")
+
+    def test_orca_classified_by_repo_location(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roots = []
+            for name, cls, repo in (("filoz", Cls.FILOZ, "lotus"), ("madison", Cls.MADISON, "PracticePlanner"), ("personal", Cls.PERSONAL, "MacAndDeviceTroubleshooting")):
+                os.makedirs(os.path.join(tmp, name, repo))
+                roots.append((os.path.join(tmp, name), cls))
+            with mock.patch.object(segment_activity, "ORCA_REPO_ROOTS", roots):
+                self.assertEqual(classify("Orca", "lotus ▸ release-pr/v1.38.0", "(Unassigned)"), "F")
+                self.assertEqual(classify("Orca", "PracticePlanner ▸ main", "(Unassigned)"), "M")
+                self.assertEqual(classify("Orca", "MacAndDeviceTroubleshooting", "(Unassigned)"), "P")
+                self.assertEqual(classify("Orca", "unknown-repo ▸ main", "(Unassigned)"), "F")
+
+    def test_orca_overrides_beat_location(self):
+        self.assertEqual(classify("Orca", "FilOzTimeTrackingUtils ▸ main", "(Unassigned)"), "F")
+        self.assertEqual(classify("Orca", "MadisonUltimate", "(Unassigned)"), "M")
+
+    def test_onepassword_filoz_vault_is_filoz(self):
+        self.assertEqual(classify("1Password", "FilOz Inc — Employee", "FilOz ▸ Admin"), "F")
+        self.assertEqual(classify("1Password", "Personal — All Items", "(Unassigned)"), "N")
 
     def test_whatsapp_personal_override(self):
         self.assertEqual(classify("WhatsApp", "(no title)", whatsapp_personal=True), "P")

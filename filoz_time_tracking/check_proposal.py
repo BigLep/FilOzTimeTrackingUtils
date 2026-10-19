@@ -32,7 +32,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from filoz_time_tracking.segment_activity import DETOUR_MAX_MINUTES, GAP_MAX_MINUTES, load_rows, merge, to_blocks
+from filoz_time_tracking.segment_activity import DETOUR_MAX_MINUTES, GAP_MAX_MINUTES, Cls, load_rows, merge, to_blocks
 
 Interval = tuple[datetime, datetime]
 
@@ -127,7 +127,7 @@ def subtract(a: list[Interval], b: list[Interval]) -> list[Interval]:
 def check(entries: list[Entry], deviations: list[Deviation], candidates, min_span: float, tolerance: float) -> list[str]:
     """Return one line per boundary difference; undeclared ones start with 'UNDECLARED'."""
     tol = timedelta(seconds=tolerance)
-    filoz = [(c.start, c.end) for c in candidates if c.cls == "F"]
+    filoz = [(c.start, c.end) for c in candidates if c.cls == Cls.FILOZ]
     filoz_counted = [(s, e) for s, e in filoz if (e - s).total_seconds() > min_span * 60]
     billed = [(e.start, e.end) for e in entries if e.billable]
     others = [e for e in entries if not e.billable]
