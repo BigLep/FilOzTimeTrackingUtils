@@ -42,7 +42,7 @@ The user does only:
 
 The run drives Chrome, so a Mac that sleeps partway leaves it half done. On 2026-11-02 a scheduled run started in a dark wake (display off, nobody there), emailed the receipts, then lost its Chrome tab group one second before the Mac went back to sleep. The expenses sat unreported for two days and nobody was told.
 
-- **Guard:** the Orca automation's precheck (`local/ai-expense-precheck.sh`, gitignored, same checks as `local/automation-precheck.sh`) skips the run unless the Mac is fully awake, the lid is open and the screen is unlocked. In a live session, check `pmset -g systemstate` lists `Graphics`.
+- **Guard:** the Orca automation's precheck (`local/ai-expense-precheck.sh`, gitignored, same checks as `local/automation-precheck.sh`) skips the run unless the Mac is fully awake, the lid is open and the screen is unlocked. The automation tries Mondays at 9, 12 and 3, so one asleep slot doesn't cost a week. In a live session, check `pmset -g systemstate` lists `Graphics`.
 - **Stay awake:** before the first email, start `caffeinate -dims -t 1800` with Bash `run_in_background`. It can't stop a lid close.
 - **Tab group gone:** if a browser tool says "This session's tab group no longer exists", check `pmset -g log` for a recent `Sleep` line and `pmset -g systemstate`. If the Mac is fully awake, start one new group and go on from where the run stopped. If not, stop and report. Never re-send receipts to recover.
 
@@ -112,6 +112,10 @@ Work out which invoices should exist from the billing cycles (Cursor 16th, Anthr
 ### 1. Gather the expected invoices (Claude, no user action)
 
 Do all three before involving the user.
+
+**Check email first for OpenAI and Cursor.** The user turned on email invoices on 2026-11-04, and nothing had arrived yet (no charge since). Search Gmail for each vendor's receipt, read a real one, and if it shows the right date and amount, use it instead of that vendor's billing page and PDF download. Forward it like Anthropic's, checking the attachment count first so one charge can't become two expenses. Then update this skill with the sender and what was attached.
+
+**Quick cross-check, optional: Link.** `https://app.link.com/activity` lists every vendor's charges on one page with date and amount, and `https://app.link.com/recurring` shows which subscriptions are active or cancelled (useful for Cursor). It has no receipt or invoice PDFs, only a link to each vendor's own billing page, so it can't replace the steps below. Its list also holds personal purchases, so never copy those into a report or the Inbox. If it's logged out, skip it: signing in needs an emailed code.
 
 **Anthropic** (email receipts, PDFs attached):
 ```
