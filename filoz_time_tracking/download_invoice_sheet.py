@@ -163,7 +163,7 @@ def download_invoice_sheet(
 
     print(f"\n{'='*60}")
     print(f"  Done! Invoice file ready: {output_path}")
-    print(f"  Upload to Toku: https://app.toku.com/myinfo/invoices")
+    print(f"  Upload to Toku: https://app.toku.com/hris/contractor/invoices")
     print(f"{'='*60}\n")
 
     return output_path
