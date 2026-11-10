@@ -18,6 +18,7 @@ from datetime import date
 
 from . import config
 from .google_sheet import get_client
+from .invoice_period import invoice_period, parse_invoice
 
 
 # ── Constants ────────────────────────────────────────────────────────────────
@@ -42,13 +43,28 @@ def _to_serial(d: date) -> int:
 
 
 def _parse_invoice(invoice: str) -> tuple[int, int]:
-    m = _INVOICE_RE.match(invoice.strip())
-    if not m:
-        raise ValueError(f"--invoice must be YYYY-M or YYYY-MM (got: {invoice!r})")
-    year, month = int(m.group(1)), int(m.group(2))
-    if not 1 <= month <= 12:
-        raise ValueError("Invoice month must be between 1 and 12.")
-    return year, month
+    return parse_invoice(invoice)
+
+
+def _period_cell_formulas(year: int, month: int) -> tuple[str, str]:
+    """Return the formulas for B11 (invoice date = last billed day) and B12 (period text).
+
+    B10 holds the first of the label month. Legacy invoices end on the 9th (B10+8); calendar
+    cadence invoices end on the last day of the previous month (B10-1).
+    """
+    period = invoice_period(year, month)
+    if period.legacy:
+        b11 = "=B10+8"
+        b12 = ('=TEXT(DATE(YEAR(B11),MONTH(B11)-1,10),"yyyy-mm-dd")'
+               '&" - "&TEXT(B11,"yyyy-mm-dd")')
+    else:
+        b11 = "=B10-1"
+        if period.start.day == 1:
+            start = "DATE(YEAR(B11),MONTH(B11),1)"
+        else:
+            start = f"DATE({period.start.year},{period.start.month},{period.start.day})"
+        b12 = f'=TEXT({start},"yyyy-mm-dd")&" - "&TEXT(B11,"yyyy-mm-dd")'
+    return b11, b12
 
 
 def _prev_invoice_label(year: int, month: int) -> str:
@@ -150,6 +166,10 @@ def create_invoice_tab(invoice: str, *, dry_run: bool = False) -> None:
     print(f"  Template (source):  {prev_tab_name}")
     print(f"  Tracking period:    {toku}")
     print(f"  B10 (invoice date): {b10_date}  [serial {b10_serial}]")
+    period = invoice_period(year, month)
+    b11_formula, b12_formula = _period_cell_formulas(year, month)
+    print(f"  Billing period:     {period.start} to {period.end}"
+          f"{'' if period.legacy else '  (calendar cadence)'}")
     if dry_run:
         print(f"  *** DRY RUN — no changes will be made ***")
     print(f"{'='*60}\n")
@@ -216,7 +236,8 @@ def create_invoice_tab(invoice: str, *, dry_run: bool = False) -> None:
     # ── Actions summary (always printed; skipped in dry-run) ─────────────────
     print(f"\nActions:")
     print(f"  1. Duplicate tab '{prev_tab_name}' → rename to '{new_tab_name}'")
-    print(f"  2. Set {INVOICE_NUMBER_CELL} = {b10_serial}  ({b10_date}, displays as '{new_tab_name}')")
+    print(f"  2. Set {INVOICE_NUMBER_CELL} = {b10_serial}  ({b10_date}, displays as '{new_tab_name}'); "
+          f"B11 {b11_formula}; B12 period {period.start} to {period.end}")
     if row_diff != 0:
         action = f"insert {row_diff}" if row_diff > 0 else f"delete {abs(row_diff)}"
         print(f"  3. {action} row(s) to adjust week section")
@@ -246,7 +267,8 @@ def create_invoice_tab(invoice: str, *, dry_run: bool = False) -> None:
 
     # ── 2. Set B10 ───────────────────────────────────────────────────────────
     new_ws.update([[b10_serial]], INVOICE_NUMBER_CELL, value_input_option="RAW")
-    print(f"  ✓ Set {INVOICE_NUMBER_CELL} = {b10_serial} ({b10_date})")
+    new_ws.update([[b11_formula], [b12_formula]], "B11:B12", value_input_option="USER_ENTERED")
+    print(f"  ✓ Set {INVOICE_NUMBER_CELL} = {b10_serial} ({b10_date}); B11 = {b11_formula}")
 
     # ── 3. Adjust row count ───────────────────────────────────────────────────
     if row_diff != 0:

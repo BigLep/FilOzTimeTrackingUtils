@@ -15,7 +15,7 @@ description: >
 - **Project**: `/Users/sal/Documents/Code/PersonalProjects/FilOzTimeTrackingUtils`
 - **Run commands via**: the `Bash` tool directly. (Older runs used `mcp__Control_your_Mac__osascript` → `do shell script`; that MCP is often not connected, and plain Bash works fine.)
 - **Command prefix**: `cd '/Users/sal/Documents/Code/PersonalProjects/FilOzTimeTrackingUtils' && /opt/homebrew/bin/uv run python -m filoz_time_tracking.<module> <args> 2>&1`
-- **Billing period**: 10th of previous month through 9th of invoice month. `2026-6` → `2026-05-10` to `2026-06-09`.
+- **Billing period** (defined in `filoz_time_tracking/invoice_period.py`; the invoice label is the month of submission): up to `2026-11`, the 10th of the previous month through the 9th (`2026-6` is `2026-05-10` to `2026-06-09`). `2026-12` is a short transition invoice, Nov 10 to Nov 30, submitted Dec 1. From `2027-1` on, the whole previous calendar month (`2027-1` is Dec 1 to Dec 31, submitted the first week of Jan).
 - **Contract**: Travel days bill at 8 hrs/day regardless of actual hours worked.
 - **Toku upload**: Manual — always the final action. https://app.toku.com/hris/contractor/invoices
 
@@ -60,7 +60,7 @@ Don't proceed to step 5 until the user confirms.
 2. **Rates** — USD and FIL rates should match all recent invoices. Any change is significant.
 3. **Totals vs history** — compare to recent months. Drops are fine if there was vacation; jumps deserve a comment.
 4. **Week breakdown** — weeks starting Sunday or with 6+ days include weekend work. Flag for user confirmation.
-5. **Dates** — period must be exactly 10th-of-prev-month through 9th-of-invoice-month. Due date = last day of invoice month.
+5. **Dates** — the audit prints the expected period from `invoice_period.py` and flags a mismatch with the tab. Due date = last day of invoice month.
 6. **Addresses** — any diff from previous invoice is a red flag.
 7. **Bank details** — any diff from previous invoice is a red flag.
 

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import config
 from .google_sheet import get_client
+from .invoice_period import invoice_period
 
 _INVOICE_RE = re.compile(r"^(\d{4})-(\d{1,2})$")
 
@@ -320,6 +321,11 @@ def audit_invoice(invoice: str, xlsx_path: Path | None = None) -> None:
         flag = "  ← TARGET" if tab == target else ""
         print(f"  {tab:<10}  invoice={str(r['invoice_date']):<12}  "
               f"period={str(r['period']):<28}  due={r['due_date']}{flag}")
+    expected = invoice_period(year, month)
+    expected_text = f"{expected.start.isoformat()} - {expected.end.isoformat()}"
+    actual_text = str(results[target]["period"]).strip()
+    verdict = "✓ matches" if actual_text == expected_text else "⚠  DIFFERS"
+    print(f"\n  Expected period for {target}: {expected_text}  ({verdict} the tab)")
 
     # ─────────────────────────────────────────────────────────────────────────
     print(f"\n{'─'*65}")

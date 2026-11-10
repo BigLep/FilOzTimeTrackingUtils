@@ -25,23 +25,14 @@ from datetime import datetime, timedelta
 import re
 
 from . import config
+from .invoice_period import invoice_period, parse_invoice
 from .google_sheet import get_client, get_sheet_id, get_tracking_sheet_name
-
-_INVOICE_RE = re.compile(r"^(\d{4})-(\d{1,2})$")
 
 
 def _invoice_date_range(invoice: str) -> tuple:
     """Return (start_date, end_date) for an invoice shorthand like '2026-5'."""
-    from datetime import date
-    m = _INVOICE_RE.match(invoice.strip())
-    if not m:
-        raise ValueError(f"--invoice must be YYYY-M or YYYY-MM (got: {invoice!r})")
-    year, month = int(m.group(1)), int(m.group(2))
-    if month == 1:
-        start = date(year - 1, 12, 10)
-    else:
-        start = date(year, month - 1, 10)
-    return start, date(year, month, 9)
+    period = invoice_period(*parse_invoice(invoice))
+    return period.start, period.end
 
 
 # Keywords that, on their own, indicate a travel day (case-insensitive).

@@ -23,6 +23,8 @@ from typing import Iterable
 
 import openpyxl
 
+from .invoice_period import invoice_period, parse_invoice
+
 
 class UserInputError(ValueError):
     """Raised for invalid CLI arguments or unsupported user input."""
@@ -49,21 +51,12 @@ def _parse_date(value: str, flag_name: str) -> date:
 
 
 def _parse_invoice_period(value: str) -> DateRange:
-    match = _INVOICE_RE.match(value.strip())
-    if not match:
-        raise UserInputError("--invoice must be YYYY-M or YYYY-MM (e.g. 2026-3)")
-
-    year = int(match.group(1))
-    month = int(match.group(2))
-    if month < 1 or month > 12:
-        raise UserInputError("--invoice month must be between 1 and 12")
-
-    if month == 1:
-        start = date(year - 1, 12, 10)
-    else:
-        start = date(year, month - 1, 10)
-    end = date(year, month, 9)
-    return DateRange(start=start, end=end)
+    try:
+        year, month = parse_invoice(value)
+    except ValueError as exc:
+        raise UserInputError(str(exc)) from exc
+    period = invoice_period(year, month)
+    return DateRange(start=period.start, end=period.end)
 
 
 def _resolve_range(args: argparse.Namespace) -> DateRange:
