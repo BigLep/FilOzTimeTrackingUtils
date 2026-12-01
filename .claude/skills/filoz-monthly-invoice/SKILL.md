@@ -44,7 +44,7 @@ Ask the user for the invoice period (e.g. `2026-6`) if not provided. Run steps i
 Read the output and present a summary to the user before continuing. Things to check:
 
 - **Missing weekdays**: Check the user's calendar before flagging — vacation gaps are expected.
-- **Travel days**: Entries with travel keywords (flight, airport, driving to, colo + travel) must bill 8 hrs/day per contract. **Only work travel qualifies.** Personal trips found on the calendar explain absences but bill nothing; check whether the FilOz project actually has travel entries before applying the 8 hr/day rule.
+- **Travel days**: Entries with travel keywords (flight, airport, driving to, colo + travel) must bill 8 hrs/day per contract. **Only work travel qualifies.** Personal trips found on the calendar explain absences but bill nothing; check whether the FilOz project actually has travel entries before applying the 8 hr/day rule. A local commute to an in-town colo (e.g. "Travel to Seattle colo", biking to the hotel) is not a travel day: the day bills at actual hours, and the commute entries are ordinary billable time.
 - **Unusual hours**: Entries >8 hrs may be a forgotten timer stop. Entries <5 min are likely noise.
 - **Overlapping entries**: Usually **false positives from after-midnight work**. The analyzer attributes a post-midnight entry (e.g. `0:54-1:43`) to the prior workday, then reports it as overlapping that day's morning entries. Confirm via `mcp__timing__list_time_entries` for the day before flagging to the user: if the raw entries are contiguous and non-overlapping, say so rather than passing the warning through.
 
