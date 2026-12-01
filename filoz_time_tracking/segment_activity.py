@@ -21,8 +21,11 @@ mislabel with a Timing rule rather than a special case here. All WhatsApp is
 Madison unless ``--whatsapp-personal``, whatever Timing says. Orca rows are
 classified by the repo in their title, looked up under ``ORCA_REPO_ROOTS``;
 take the slice with ``includePaths: true``, since without it Orca rows have no
-title and count as FilOz. Some activity is still mislabeled (Messages contacts,
-untitled Orca, WhatsApp on a day it wasn't Madison); the accuracy gates that
+title. An untitled Orca row gets its repo from the Claude Code or Codex session
+the user was working in at the time (see ``session_logs``), shown as
+``repo ▸ (session log)``; with ``--no-session-logs``, or when no session
+matches, it counts as FilOz. Some activity is still mislabeled (Messages
+contacts, home-directory sessions, WhatsApp on a day it wasn't Madison); the accuracy gates that
 catch the rest are in docs/adr/0004 and the
 timing-daily-draft skill. Subprojects, titles, and meetings are also left to
 that process.
@@ -37,6 +40,7 @@ Usage:
     uv run python -m filoz_time_tracking.segment_activity --detail --min-span 3 slice.txt
     uv run python -m filoz_time_tracking.segment_activity --whatsapp-personal slice.txt
     uv run python -m filoz_time_tracking.segment_activity --min-span 3 slice.txt
+    uv run python -m filoz_time_tracking.segment_activity --no-session-logs slice.txt
 """
 from __future__ import annotations
 
@@ -48,6 +52,8 @@ import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+
+from filoz_time_tracking.session_logs import SessionIndex, load_sessions
 
 
 class Cls(StrEnum):
@@ -62,12 +68,15 @@ class Cls(StrEnum):
 FILOZ_APPS = {"Brave Browser", "Slack", "Orca", "Zoom", "Granola", "Google Meet", "Trello", "Timing", "MeetingBar", "Warp"}
 # Orca rows titled "repo ▸ branch" (in a slice taken with includePaths: true) are
 # classified by where the repo lives on disk; the first root holding it wins.
-# Untitled Orca rows, and repos found under none of these, stay FilOz.
+# Repos found under none of these, and untitled rows no session log names, stay FilOz.
+# PERSONAL here means "not billed and not Madison": Industrial Fabrication Company
+# work has its own not-billable project, assigned during the content check.
 ORCA_REPO_ROOTS = [
     ("~/Documents/Code/FilOzProjects", Cls.FILOZ),
     ("~/Documents/MadisonUltimate", Cls.MADISON),
     ("~/Documents/Code/PersonalProjects", Cls.PERSONAL),
     ("~/Claude/Projects", Cls.PERSONAL),
+    ("~/Documents/Code/IndustrialFabricationCompany", Cls.PERSONAL),
 ]
 # Repos whose location says nothing about the work: this repo is both unbilled
 # tooling and billed time accounting, so it stays a FilOz candidate for the content check.
@@ -142,7 +151,8 @@ def app_class(app: str, context: str) -> Cls:
     return Cls.NEUTRAL
 
 
-def load_rows(path: str, whatsapp_personal: bool = False) -> list[tuple[datetime, datetime, str, str, Cls, str]]:
+def load_rows(path: str, whatsapp_personal: bool = False, session_logs: bool = False) -> list[tuple[datetime, datetime, str, str, Cls, str]]:
+    """Parse and classify one activity_slice file; with session_logs, name untitled Orca rows' repos."""
     with open(path) as f:
         text = f.read()
     if text.lstrip().startswith("["):
@@ -151,6 +161,7 @@ def load_rows(path: str, whatsapp_personal: bool = False) -> list[tuple[datetime
     if not day_match:
         raise ValueError(f"{path}: no 'Time range:' header; is this activity_slice output?")
     day = day_match.group(1)
+    index = session_index(day) if session_logs else None
     rows = []
     for line in text.splitlines():
         m = _ROW_RE.match(line)
@@ -161,9 +172,23 @@ def load_rows(path: str, whatsapp_personal: bool = False) -> list[tuple[datetime
         if end < start:
             end += timedelta(days=1)
         app, context = m.group(3).strip(), m.group(4).strip()
+        if index and app == "Orca" and context == "(no title)":
+            repo = index.repo_at(start, end)
+            if repo:
+                context = f"{repo} ▸ (session log)"
         project = line.rsplit("|", 1)[-1].strip()
         rows.append((start, end, app, context, classify(app, context, project, whatsapp_personal), project))
     return rows
+
+
+_INDEXES: dict[str, SessionIndex] = {}
+
+
+def session_index(day: str) -> SessionIndex:
+    """The session-log index for a day, built once per run."""
+    if day not in _INDEXES:
+        _INDEXES[day] = SessionIndex(load_sessions(day), [root for root, _ in ORCA_REPO_ROOTS])
+    return _INDEXES[day]
 
 
 def to_blocks(rows, gap_max: float) -> list[Block]:
@@ -243,9 +268,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--detail", action="store_true", help="list what each candidate contains (top app/context/project lines)")
     parser.add_argument("--detail-top", type=int, default=8, help="lines per candidate with --detail (default 8)")
     parser.add_argument("--whatsapp-personal", action="store_true", help="treat WhatsApp as personal (default is Madison); use on days with non-Madison chats")
+    parser.add_argument("--no-session-logs", action="store_true", help="leave untitled Orca rows as FilOz instead of naming their repo from session logs")
     args = parser.parse_args(argv)
 
-    rows = [row for path in args.files for row in load_rows(path, args.whatsapp_personal)]
+    rows = [row for path in args.files for row in load_rows(path, args.whatsapp_personal, not args.no_session_logs)]
     if not rows:
         print("No activity rows found.", file=sys.stderr)
         return 1

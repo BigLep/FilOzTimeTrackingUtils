@@ -23,6 +23,9 @@ the tolerance). The command exits 1 if any difference is undeclared.
 Usage:
     uv run python -m filoz_time_tracking.check_proposal local/proposals/2026-09-17.md slice.txt
     uv run python -m filoz_time_tracking.check_proposal --whatsapp-personal proposal.md slice-am.txt slice-pm.txt
+
+It classifies activity exactly as the segmenter does, including naming
+untitled Orca rows' repos from session logs; pass the same flags to both.
 """
 from __future__ import annotations
 
@@ -160,11 +163,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--detour-max", type=float, default=DETOUR_MAX_MINUTES, help=f"minutes; pass through to the segmenter (default {DETOUR_MAX_MINUTES})")
     parser.add_argument("--gap-max", type=float, default=GAP_MAX_MINUTES, help=f"minutes; pass through to the segmenter (default {GAP_MAX_MINUTES})")
     parser.add_argument("--whatsapp-personal", action="store_true", help="pass through to the segmenter")
+    parser.add_argument("--no-session-logs", action="store_true", help="pass through to the segmenter")
     args = parser.parse_args(argv)
 
     with open(args.proposal) as f:
         entries, deviations = parse_proposal(f.read())
-    rows = [row for path in args.files for row in load_rows(path, args.whatsapp_personal)]
+    rows = [row for path in args.files for row in load_rows(path, args.whatsapp_personal, not args.no_session_logs)]
     candidates = merge(to_blocks(rows, args.gap_max * 60), args.detour_max * 60, args.gap_max * 60)
     lines = check(entries, deviations, candidates, args.min_span, args.tolerance)
     undeclared = [l for l in lines if l.startswith("UNDECLARED")]
